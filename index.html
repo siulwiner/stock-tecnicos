@@ -35,6 +35,8 @@ input{width:100%;padding:14px;border:1px solid var(--bd);border-radius:10px;back
 .q{font-size:20px;font-weight:700}
 .empty{text-align:center;color:var(--mu);padding:30px 0}
 .hide{display:none}
+#sfil.hide{display:none!important}
+select{flex:1;min-width:0;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit;font-size:15px}
 .tec{cursor:pointer}.tec .nm{font-weight:600}.tec:hover{border-color:var(--pri)}
 .r30{font-size:12px;background:var(--rb);color:var(--r);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
 </style></head><body><div class="w">
@@ -48,6 +50,7 @@ input{width:100%;padding:14px;border:1px solid var(--bd);border-radius:10px;back
 <button class="btn" id="go">Ingresar</button><div id="err"></div></div>
 <div id="sup" class="hide">
 <div class="top"><div class="logo sm"><img id="lg3" alt="Siulwiner"></div><div style="flex:1;min-width:0"><h1 id="snom"></h1><div class="mu" id="ssub"></div></div><button class="out" id="ssalir">Salir</button></div>
+<div id="sfil" class="hide" style="display:flex;gap:8px;margin-bottom:10px"><select id="fcon"></select><select id="fzon"></select></div>
 <div class="mu">Toca un color para ver qué técnicos tienen material con esa antigüedad</div>
 <div class="chips" id="schips"></div>
 <input id="sq" placeholder="Buscar técnico, código o zona…" style="font-size:16px;margin:4px 0 0">
@@ -94,12 +97,12 @@ function setModo(m){
  $("lt").textContent=a?"Seguimiento de técnicos":"Consulta tu stock";
  $("ld").textContent=a?"Ingresa el nombre de tu contrata y tu clave para ver el material de tus técnicos.":"Ingresa tu código de técnico y tu clave para ver tu material.";
  $("l1").textContent=a?"Contrata":"Código (ej. TR0006)";$("cod").placeholder=a?"Nombre de la contrata":"TR0000";
- $("l2").textContent=a?"Clave de almacenero":"Clave: los 4 últimos dígitos de tu código (ej. 0006)";
+ $("l2").textContent=a?"Clave de almacenero (ej. K7MP-49XR)":"Clave: los 4 últimos dígitos de tu código (ej. 0006)";
  pin.type=a?"password":"text";pin.placeholder=a?"••••••":"0000";
  if(a){pin.removeAttribute("maxlength");pin.removeAttribute("inputmode")}else{pin.maxLength=4;pin.inputMode="numeric"}
 }
 async function login(){
- $("err").textContent="";const c=norm($("cod").value),p=MODO==="t"?$("pin").value.trim():$("pin").value;
+ $("err").textContent="";const c=norm($("cod").value),p=MODO==="t"?$("pin").value.trim():$("pin").value.trim().toUpperCase();
  if(MODO==="t"&&(!c||p.length<4)){$("err").textContent="Completa tu código y los 4 dígitos.";return}
  if(MODO==="a"&&(!c||!p)){$("err").textContent="Completa tu contrata y tu clave.";return}
  $("go").textContent="Verificando…";
@@ -109,7 +112,7 @@ async function login(){
  }catch(e){$("err").textContent=D?(MODO==="t"?"Código o clave incorrectos.":"Contrata o clave incorrectas."):"No se pudieron cargar los datos. Revisa tu conexión e intenta de nuevo.";$("go").textContent="Ingresar";return}
  $("go").textContent="Ingresar";$("login").classList.add("hide");$("pin").value="";
  if(MODO==="t")abrirTec(false);
- else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;$("sq").value="";$("sup").classList.remove("hide");drawSup()}
+ else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;$("sq").value="";$("fcon").innerHTML="";$("fzon").innerHTML="";filtros();$("sup").classList.remove("hide");drawSup()}
 }
 function abrirTec(fromSup){
  desdeSup=fromSup;$("sup").classList.add("hide");$("app").classList.remove("hide");
@@ -117,8 +120,19 @@ function abrirTec(fromSup){
  $("salir").textContent=fromSup?"← Volver":"Salir";$("q").value="";
  rng=-1;tab="s";draw();window.scrollTo(0,0);
 }
+const uq=a=>[...new Set(a.map(v=>norm(String(v||""))||"(SIN DATO)"))].sort((x,y)=>x.localeCompare(y));
+function filtros(){ // solo se muestran si hay más de una contrata o zonal (administrador)
+ const P0=Object.values(S.t),cons=uq(P0.map(p=>p.c)),fc=$("fcon").value;
+ const zons=uq(P0.filter(p=>!fc||(norm(String(p.c||""))||"(SIN DATO)")===fc).map(p=>p.z));
+ let fz=$("fzon").value;if(fz&&!zons.includes(fz))fz="";
+ $("fcon").innerHTML='<option value="">Todas las contratas ('+cons.length+')</option>'+cons.map(v=>'<option'+(v===fc?' selected':'')+'>'+esc(v)+'</option>').join("");
+ $("fzon").innerHTML='<option value="">Todos los zonales ('+zons.length+')</option>'+zons.map(v=>'<option'+(v===fz?' selected':'')+'>'+esc(v)+'</option>').join("");
+ $("sfil").classList.toggle("hide",cons.length<2&&uq(P0.map(p=>p.z)).length<2);
+}
+const cv=v=>norm(String(v||""))||"(SIN DATO)";
 function drawSup(){
- const T=Object.entries(S.t).map(([code,p])=>{const n=R.map(()=>0);p.s.forEach(x=>n[rk(x[2])]++);return{code,p,n,mx:p.s.reduce((a,x)=>Math.max(a,x[2]),0)}});
+ const fc=$("fcon").value,fz=$("fzon").value;
+ const T=Object.entries(S.t).filter(([c,p])=>(!fc||cv(p.c)===fc)&&(!fz||cv(p.z)===fz)).map(([code,p])=>{const n=R.map(()=>0);p.s.forEach(x=>n[rk(x[2])]++);return{code,p,n,mx:p.s.reduce((a,x)=>Math.max(a,x[2]),0)}});
  const tot=R.map((r,i)=>T.reduce((a,t)=>a+t.n[i],0)),all=tot.reduce((a,b)=>a+b,0);
  $("ssub").textContent=T.length+" técnicos · Datos al "+D._t;
  $("schips").innerHTML='<div class="chip call'+(sRng<0?' on':'')+'" data-r="-1"><b>'+all+'</b><span>Todo seriado</span></div>'+
@@ -162,6 +176,7 @@ $("salir").onclick=()=>{P=null;$("app").classList.add("hide");$("q").value="";
  if(desdeSup){$("sup").classList.remove("hide");drawSup();window.scrollTo(0,0)}else{$("login").classList.remove("hide");$("pin").value=""}};
 $("ssalir").onclick=()=>{S=null;P=null;$("sup").classList.add("hide");$("login").classList.remove("hide");$("pin").value=""};
 $("q").oninput=draw;$("sq").oninput=drawSup;
+$("fcon").onchange=()=>{filtros();drawSup()};$("fzon").onchange=drawSup;
 $("chips").onclick=e=>{const c=e.target.closest(".chip");if(c){rng=+c.dataset.r;tab="s";draw()}};
 $("schips").onclick=e=>{const c=e.target.closest(".chip");if(c){sRng=+c.dataset.r;drawSup()}};
 $("slist").onclick=e=>{const t=e.target.closest(".tec");if(t){P=S.t[t.dataset.c];abrirTec(true)}};
