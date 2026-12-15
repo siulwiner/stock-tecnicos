@@ -51,7 +51,8 @@ select{flex:1;min-width:0;padding:12px;border:1px solid var(--bd);border-radius:
 <div id="sup" class="hide">
 <div class="top"><div class="logo sm"><img id="lg3" alt="Siulwiner"></div><div style="flex:1;min-width:0"><h1 id="snom"></h1><div class="mu" id="ssub"></div></div><button class="out" id="ssalir">Salir</button></div>
 <div id="sfil" class="hide" style="display:flex;gap:8px;margin-bottom:10px"><select id="fcon"></select><select id="fzon"></select></div>
-<div class="mu">Toca un color para ver qué técnicos tienen material con esa antigüedad</div>
+<div class="tabs" id="stabs"><button class="tab on" data-v="t">Por técnico</button><button class="tab" data-v="s">Seriado</button><button class="tab" data-v="u">No seriado</button></div>
+<div class="mu" id="shint">Toca un color para ver qué técnicos tienen material con esa antigüedad</div>
 <div class="chips" id="schips"></div>
 <input id="sq" placeholder="Buscar técnico, código o zona…" style="font-size:16px;margin:4px 0 0">
 <div id="slist"></div>
@@ -91,6 +92,7 @@ function ajustar(p){ // suma los días pasados desde la fecha de los datos
  if(p._aj)return;p.t=D._t;const m=p.t.match(/(\d+)\/(\d+)\/(\d+)/),h=new Date(),k=Math.max(0,Math.round((Date.UTC(h.getFullYear(),h.getMonth(),h.getDate())-Date.UTC(+m[3],m[2]-1,+m[1]))/864e5));p.s.forEach(x=>x[2]+=k);p._aj=1;
 }
 const norm=s=>s.trim().replace(/\s+/g," ").toUpperCase();
+const sinT=s=>s.normalize("NFD").replace(/[̀-ͯ]/g,""); // con o sin tilde
 function setModo(m){
  MODO=m;document.querySelectorAll("#modo .tab").forEach(t=>t.classList.toggle("on",t.dataset.m===m));
  const a=m==="a",pin=$("pin");$("err").textContent="";$("cod").value="";pin.value="";
@@ -108,11 +110,11 @@ async function login(){
  $("go").textContent="Verificando…";
  try{
   if(MODO==="t"){P=await dec(c,c+p);ajustar(P)}
-  else{S=await dec("@"+c,"@"+c+p,200000);Object.values(S.t).forEach(ajustar)}
+  else{const u="@"+sinT(c);S=await dec(u,u+p,200000);Object.values(S.t).forEach(ajustar)}
  }catch(e){$("err").textContent=D?(MODO==="t"?"Código o clave incorrectos.":"Contrata o clave incorrectas."):"No se pudieron cargar los datos. Revisa tu conexión e intenta de nuevo.";$("go").textContent="Ingresar";return}
  $("go").textContent="Ingresar";$("login").classList.add("hide");$("pin").value="";
  if(MODO==="t")abrirTec(false);
- else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;$("sq").value="";$("fcon").innerHTML="";$("fzon").innerHTML="";filtros();$("sup").classList.remove("hide");drawSup()}
+ else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;sVista="t";abiertos.clear();$("sq").value="";$("fcon").innerHTML="";$("fzon").innerHTML="";filtros();$("sup").classList.remove("hide");drawSup()}
 }
 function abrirTec(fromSup){
  desdeSup=fromSup;$("sup").classList.add("hide");$("app").classList.remove("hide");
@@ -128,23 +130,61 @@ function filtros(){ // solo se muestran si hay más de una contrata o zonal (adm
  $("fcon").innerHTML='<option value="">Todas las contratas ('+cons.length+')</option>'+cons.map(v=>'<option'+(v===fc?' selected':'')+'>'+esc(v)+'</option>').join("");
  $("fzon").innerHTML='<option value="">Todos los zonales ('+zons.length+')</option>'+zons.map(v=>'<option'+(v===fz?' selected':'')+'>'+esc(v)+'</option>').join("");
  $("sfil").classList.toggle("hide",cons.length<2&&uq(P0.map(p=>p.z)).length<2);
+ $("fcon").style.display=cons.length<2?"none":"";$("fzon").style.display=uq(P0.map(p=>p.z)).length<2?"none":"";
 }
 const cv=v=>norm(String(v||""))||"(SIN DATO)";
+let sVista="t";const abiertos=new Set();
+const fmt=v=>{const n=Number(v);return isNaN(n)?String(v):n.toLocaleString("es-PE",{maximumFractionDigits:3})};
+const col=i=>["g","y","o","r","d"][i];
 function drawSup(){
  const fc=$("fcon").value,fz=$("fzon").value;
  const T=Object.entries(S.t).filter(([c,p])=>(!fc||cv(p.c)===fc)&&(!fz||cv(p.z)===fz)).map(([code,p])=>{const n=R.map(()=>0);p.s.forEach(x=>n[rk(x[2])]++);return{code,p,n,mx:p.s.reduce((a,x)=>Math.max(a,x[2]),0)}});
  const tot=R.map((r,i)=>T.reduce((a,t)=>a+t.n[i],0)),all=tot.reduce((a,b)=>a+b,0);
  $("ssub").textContent=T.length+" técnicos · Datos al "+D._t;
+ document.querySelectorAll("#stabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.v===sVista));
+ $("schips").classList.toggle("hide",sVista==="u");$("shint").classList.toggle("hide",sVista==="u");
+ $("shint").textContent=sVista==="t"?"Toca un color para ver qué técnicos tienen material con esa antigüedad":"Toca un color para filtrar las series por antigüedad";
+ $("sq").placeholder=sVista==="t"?"Buscar técnico, código o zona…":"Buscar material, serie o técnico…";
  $("schips").innerHTML='<div class="chip call'+(sRng<0?' on':'')+'" data-r="-1"><b>'+all+'</b><span>Todo seriado</span></div>'+
   R.map((r,i)=>'<div class="chip c'+i+(sRng===i?' on':'')+'" data-r="'+i+'"><b>'+tot[i]+'</b><span>'+r[0]+'</span></div>').join("");
- const q=$("sq").value.trim().toLowerCase();
- const rows=T.filter(t=>(sRng<0||t.n[sRng]>0)&&(!q||[t.code,t.p.n,t.p.c,t.p.z].some(v=>String(v||"").toLowerCase().includes(q))))
-  .sort((a,b)=>sRng>=0?b.n[sRng]-a.n[sRng]:(b.n[4]-a.n[4])||(b.mx-a.mx));
- let h=rows.length?"":'<div class="empty">'+(T.length?"Ningún técnico con ese filtro.":"No hay técnicos de esta contrata en los datos de hoy.")+'</div>';
- rows.forEach(t=>{
-  let w=-1;t.n.forEach((v,i)=>{if(v)w=i});const c=w<0?"g":["g","y","o","r","d"][w];
-  const val=sRng>=0?t.n[sRng]:t.p.s.length,lab=sRng>=0?R[sRng][0]:"series";
-  h+='<div class="it tec" data-c="'+esc(t.code)+'" style="border-left-color:var(--'+c+')"><div style="flex:1;min-width:0"><div class="nm">'+esc(t.p.n)+(t.n[4]?'<span class="r30">'+t.n[4]+' de +30 días</span>':'')+'</div><div class="mu">'+esc([t.code,t.p.c,t.p.z].filter(Boolean).join(" · "))+' · '+t.p.u.length+' no seriados</div></div><div class="dd" style="background:var(--'+c+'b)"><b>'+val+'</b><span>'+esc(lab)+'</span></div></div>'});
+ const q=$("sq").value.trim().toLowerCase(),has=(...v)=>!q||v.some(x=>String(x||"").toLowerCase().includes(q));
+ let h="";
+ if(sVista==="t"){
+  const rows=T.filter(t=>(sRng<0||t.n[sRng]>0)&&has(t.code,t.p.n,t.p.c,t.p.z))
+   .sort((a,b)=>sRng>=0?b.n[sRng]-a.n[sRng]:(b.n[4]-a.n[4])||(b.mx-a.mx));
+  if(!rows.length)h='<div class="empty">'+(T.length?"Ningún técnico con ese filtro.":"No hay técnicos en los datos de hoy.")+'</div>';
+  rows.forEach(t=>{
+   let w=-1;t.n.forEach((v,i)=>{if(v)w=i});const c=w<0?"g":col(w);
+   const val=sRng>=0?t.n[sRng]:t.p.s.length,lab=sRng>=0?R[sRng][0]:"series";
+   h+='<div class="it tec" data-c="'+esc(t.code)+'" style="border-left-color:var(--'+c+')"><div style="flex:1;min-width:0"><div class="nm">'+esc(t.p.n)+(t.n[4]?'<span class="r30">'+t.n[4]+' de +30 días</span>':'')+'</div><div class="mu">'+esc([t.code,t.p.c,t.p.z].filter(Boolean).join(" · "))+' · '+t.p.u.length+' no seriados</div></div><div class="dd" style="background:var(--'+c+'b)"><b>'+val+'</b><span>'+esc(lab)+'</span></div></div>'});
+ }else if(sVista==="s"){
+  const M={};
+  T.forEach(t=>t.p.s.forEach(x=>{
+   if(sRng>=0&&rk(x[2])!==sRng)return;
+   if(!has(x[0],x[1],t.p.n,t.code))return;
+   (M[x[0]]=M[x[0]]||[]).push({t,x})}));
+  const mats=Object.entries(M).sort((a,b)=>(b[1].filter(e=>rk(e.x[2])===4).length-a[1].filter(e=>rk(e.x[2])===4).length)||(b[1].length-a[1].length));
+  if(!mats.length)h='<div class="empty">No hay material seriado con ese filtro.</div>';
+  mats.forEach(([m,a])=>{
+   const viejo=a.filter(e=>rk(e.x[2])===4).length,ntec=new Set(a.map(e=>e.t.code)).size,mx=Math.max(...a.map(e=>e.x[2])),c=col(rk(mx)),ab=abiertos.has("s|"+m)||!!q;
+   h+='<div class="it mat" data-m="s|'+esc(m)+'" style="border-left-color:var(--'+c+');cursor:pointer"><div style="flex:1;min-width:0"><div class="nm">'+(ab?"▾ ":"▸ ")+esc(m)+(viejo?'<span class="r30">'+viejo+' de +30 días</span>':'')+'</div><div class="mu">'+ntec+(ntec==1?' técnico':' técnicos')+'</div></div><div class="dd" style="background:var(--'+c+'b)"><b>'+a.length+'</b><span>series</span></div></div>';
+   if(ab)a.sort((p,q2)=>q2.x[2]-p.x[2]).forEach(({t,x})=>{const i=rk(x[2]);
+    h+='<div class="it tec" data-c="'+esc(t.code)+'" style="margin-left:14px;border-left-color:var(--'+col(i)+')"><div style="flex:1;min-width:0"><div class="s">'+esc(x[1])+(x[3]?'<span class="tag">CHATARRA</span>':'')+'</div><div class="mu">'+esc(t.p.n)+' · '+esc(t.code)+'</div></div><div class="dd" style="background:var(--'+col(i)+'b)"><b>'+(x[2]>=999?'+30':x[2])+'</b><span>'+(x[2]==1?'día':'días')+'</span></div></div>'});
+  });
+ }else{
+  const M={};
+  T.forEach(t=>t.p.u.forEach(x=>{
+   if(!has(x[0],t.p.n,t.code))return;
+   const e=M[x[0]]=M[x[0]]||{tot:0,um:x[2],l:[]};const n=Number(x[1]);if(!isNaN(n))e.tot+=n;e.l.push({t,x})}));
+  const mats=Object.entries(M).sort((a,b)=>a[0].localeCompare(b[0]));
+  if(!mats.length)h='<div class="empty">No hay material no seriado con ese filtro.</div>';
+  mats.forEach(([m,e])=>{
+   const ab=abiertos.has("u|"+m)||!!q;
+   h+='<div class="it mat" data-m="u|'+esc(m)+'" style="border-left-color:var(--pri);cursor:pointer"><div style="flex:1;min-width:0"><div class="nm">'+(ab?"▾ ":"▸ ")+esc(m)+'</div><div class="mu">'+e.l.length+(e.l.length==1?' técnico':' técnicos')+'</div></div><div class="q">'+fmt(e.tot)+' <span class="mu">'+esc(e.um||"")+'</span></div></div>';
+   if(ab)e.l.sort((p,q2)=>Number(q2.x[1])-Number(p.x[1])).forEach(({t,x})=>{
+    h+='<div class="it tec" data-c="'+esc(t.code)+'" style="margin-left:14px;border-left-color:var(--bd)"><div style="flex:1;min-width:0"><div class="nm" style="font-weight:500">'+esc(t.p.n)+'</div><div class="mu">'+esc(t.code)+'</div></div><div class="q" style="font-size:17px">'+fmt(x[1])+' <span class="mu">'+esc(x[2]||"")+'</span></div></div>'});
+  });
+ }
  $("slist").innerHTML=h;
 }
 function chips(){
@@ -179,7 +219,8 @@ $("q").oninput=draw;$("sq").oninput=drawSup;
 $("fcon").onchange=()=>{filtros();drawSup()};$("fzon").onchange=drawSup;
 $("chips").onclick=e=>{const c=e.target.closest(".chip");if(c){rng=+c.dataset.r;tab="s";draw()}};
 $("schips").onclick=e=>{const c=e.target.closest(".chip");if(c){sRng=+c.dataset.r;drawSup()}};
-$("slist").onclick=e=>{const t=e.target.closest(".tec");if(t){P=S.t[t.dataset.c];abrirTec(true)}};
+$("slist").onclick=e=>{const m=e.target.closest(".mat");if(m){const k=m.dataset.m;abiertos.has(k)?abiertos.delete(k):abiertos.add(k);drawSup();return}const t=e.target.closest(".tec");if(t){P=S.t[t.dataset.c];abrirTec(true)}};
+$("stabs").onclick=e=>{const t=e.target.closest(".tab");if(t){sVista=t.dataset.v;$("sq").value="";drawSup()}};
 $("tabs").onclick=e=>{const t=e.target.closest(".tab");if(t){tab=t.dataset.t;draw()}};
 $("modo").onclick=e=>{const t=e.target.closest(".tab");if(t)setModo(t.dataset.m)};
 </script></body></html>
