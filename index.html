@@ -117,7 +117,7 @@ async function login(){
  $("go").textContent="Verificando…";
  try{
   if(MODO==="t"){P=await dec(c,c+p);ajustar(P)}
-  else{const u="@"+sinT(c);S=await dec(u,u+p,200000);Object.values(S.t).forEach(ajustar)}
+  else{const u="@"+sinT(c);S=await dec(u,u+p,200000);ADMK=S.v?u+p:null;IQ=null;Object.values(S.t).forEach(ajustar)}
  }catch(e){$("err").textContent=D?(MODO==="t"?"Código o clave incorrectos.":"Contrata o clave incorrectas."):"No se pudieron cargar los datos. Revisa tu conexión e intenta de nuevo.";$("go").textContent="Ingresar";return}
  $("go").textContent="Ingresar";$("login").classList.add("hide");$("pin").value="";
  if(MODO==="t")abrirTec(false);
@@ -165,16 +165,71 @@ function drawVit(){
  });
  $("slist").innerHTML=h;
 }
+let ADMK=null,IQ=null;
+const cargarJS=src=>new Promise((ok,mal)=>{const s=document.createElement("script");s.src=src;s.onload=ok;s.onerror=()=>mal(new Error("No se pudo cargar "+src));document.head.appendChild(s)});
+async function decBytes(e,material,it){
+ const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(material),"PBKDF2",false,["deriveKey"]);
+ const k=await crypto.subtle.deriveKey({name:"PBKDF2",salt:b64(e[0]),iterations:it,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["decrypt"]);
+ return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:b64(e[1])},k,b64(e[2])));
+}
+async function cargarIQ(){
+ if(IQ)return IQ;
+ const r=await fetch("admin_iq09.json?v="+Date.now(),{cache:"no-store"});if(!r.ok)throw new Error("El detalle IQ09 aún no está publicado.");
+ const gz=await decBytes(await r.json(),ADMK,200000);
+ const txt=await new Response(new Blob([gz]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+ return IQ=JSON.parse(txt);
+}
+async function exportar(){
+ const btn=$("btnExp"),fz=$("fzon").value;btn.disabled=true;btn.textContent="Preparando Excel…";
+ try{
+  if(!window.ExcelJS)await cargarJS("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
+  const D2=await cargarIQ(),F=D2.f.filter(r=>!fz||r[0]===fz),R5=S.v.r,AZUL="FF1F3A5F",GRIS="FFF1F3F5",LINEA={style:"thin",color:{argb:"FFD9DEE3"}};
+  const wb=new ExcelJS.Workbook();wb.creator="Robot Stock";
+  // ---- hoja TD (calculada del detalle, cuadra al 100%) ----
+  const td=wb.addWorksheet("TD",{views:[{state:"frozen",ySplit:4}]});
+  td.getCell("A1").value="ANTIGÜEDAD DE SERIES (IQ09)"+(fz?" · "+fz:"");td.getCell("A1").font={bold:true,size:14,color:{argb:AZUL}};
+  td.getCell("A2").value="Datos al "+(D2.hoy||S.v.hoy)+" · % antigüedad = series con más de 15 días ÷ total";td.getCell("A2").font={italic:true,color:{argb:"FF5D6B78"}};
+  const cab=["Zonal / tipo de almacén",...R5,"Total","% antigüedad"];td.getRow(4).values=cab;
+  td.getRow(4).eachCell(c=>{c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZUL}};c.alignment={horizontal:"center",vertical:"middle",wrapText:true}});
+  td.getRow(4).height=30;
+  const G={};F.forEach(r=>{const z=G[r[0]]=G[r[0]]||{};const t=z[r[1]]=z[r[1]]||R5.map(()=>0);const i=R5.indexOf(r[2]);if(i>=0)t[i]++});
+  const tot=R5.map(()=>0);let fila=5;
+  const escribir=(lab,b,nivel)=>{const t=b.reduce((a,v)=>a+v,0),row=td.getRow(fila++);
+   row.values=[lab,...b.map(v=>v||null),t,t?(b.slice(1).reduce((a,v)=>a+v,0)/t):0];
+   row.getCell(1).alignment={indent:nivel?2:0};row.getCell(R5.length+3).numFmt="0.0%";
+   for(let c=2;c<=R5.length+2;c++)row.getCell(c).numFmt="#,##0";
+   row.eachCell({includeEmpty:true},c=>{c.border={bottom:LINEA}});
+   if(!nivel)row.eachCell({includeEmpty:true},c=>{c.font={bold:true};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:GRIS}}});};
+  Object.keys(G).sort().forEach(z=>{const tipos=Object.keys(G[z]).sort(),bz=R5.map((r,i)=>tipos.reduce((a,t)=>a+G[z][t][i],0));
+   bz.forEach((v,i)=>tot[i]+=v);escribir(z,bz,0);tipos.forEach(t=>escribir(t,G[z][t],1))});
+  escribir(fz?"TOTAL "+fz:"TOTAL GENERAL",tot,0);td.getRow(fila-1).eachCell(c=>{c.border={top:{style:"medium",color:{argb:AZUL}}}});
+  td.columns.forEach((c,i)=>c.width=i===0?34:13);
+  // ---- hoja DETALLE ----
+  const de=wb.addWorksheet("DETALLE IQ09",{views:[{state:"frozen",ySplit:1}]});
+  de.addRow(D2.c);F.forEach(r=>de.addRow(r));
+  de.getRow(1).eachCell(c=>{c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZUL}};c.alignment={vertical:"middle"}});
+  de.autoFilter={from:{row:1,column:1},to:{row:1,column:D2.c.length}};
+  const anchos=[12,22,13,7,18,13,42,13,8,10,38,12,38,10,14,12];de.columns.forEach((c,i)=>c.width=anchos[i]||12);
+  // ---- descargar ----
+  const buf=await wb.xlsx.writeBuffer(),a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  a.download="ANTIGUEDAD_IQ09_"+(fz||"TODOS").replace(/\s+/g,"_")+"_"+(D2.hoy||S.v.hoy).replace(/\//g,"-")+".xlsx";
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  btn.textContent="⬇ Exportar Excel ("+(fz||"todos los zonales")+")";
+ }catch(e){btn.textContent="No se pudo exportar: "+e.message}
+ btn.disabled=false;
+}
 function drawTD(){
  const V=S.v,fz=$("fzon").value,Z=V.z.filter(z=>!fz||z.n===fz),C=["g","y","o","r","d"];
  $("ssub").textContent="Tabla dinámica TD (IQ09) al "+V.hoy+" · equipos por almacén y rango de días";
  const n=v=>v?v.toLocaleString("es-PE"):'<span class="mu">–</span>';
  const fila=(lab,x,cls)=>'<tr class="'+cls+'"><th>'+esc(lab)+'</th>'+x.b.map(v=>'<td>'+n(v)+'</td>').join("")+'<td class="tt">'+n(x.t)+'</td><td style="color:var(--'+cpct(x.p)+')">'+pct(x.p)+'</td></tr>';
- let h='<div class="tdw"><table class="td"><thead><tr><th>Zonal / almacén</th>'+V.r.map((r,i)=>'<td style="border-bottom:3px solid var(--'+C[i]+')">'+esc(r.replace(" DIAS"," días").replace("MAS ","+"))+'</td>').join("")+'<td class="tt">Total</td><td>% antig.</td></tr></thead><tbody>';
+ let h='<button class="btn" id="btnExp" style="margin-top:10px">⬇ Exportar Excel ('+esc(fz||"todos los zonales")+')</button><div class="mu" style="margin:6px 2px 0">Hoja TD + detalle serie por serie de IQ09 (con filtros). Elige un zonal arriba para exportar solo ese zonal.</div>';
+ h+='<div class="tdw"><table class="td"><thead><tr><th>Zonal / almacén</th>'+V.r.map((r,i)=>'<td style="border-bottom:3px solid var(--'+C[i]+')">'+esc(r.replace(" DIAS"," días").replace("MAS ","+"))+'</td>').join("")+'<td class="tt">Total</td><td>% antig.</td></tr></thead><tbody>';
  Z.forEach(z=>{h+=fila(z.n,z,"zr");z.tipos.forEach(t=>{h+=fila(t.n,t,"tr")})});
  if(!fz){const T=V.tot;h+=fila("TOTAL GENERAL",T,"zr tg")}
  h+='</tbody></table></div><div class="mu" style="margin:8px 2px">Desliza la tabla hacia los lados para ver todas las columnas. % antig. = más de 15 días ÷ total.</div>';
- $("slist").innerHTML=h;
+ $("slist").innerHTML=h;$("btnExp").onclick=exportar;
 }
 function drawSup(){
  const esV=sVista==="v"||sVista==="d";$("sq").classList.toggle("hide",esV);
@@ -256,7 +311,7 @@ function draw(){
 $("go").onclick=login;$("pin").onkeydown=e=>{if(e.key==="Enter")login()};
 $("salir").onclick=()=>{P=null;$("app").classList.add("hide");$("q").value="";
  if(desdeSup){$("sup").classList.remove("hide");drawSup();window.scrollTo(0,0)}else{$("login").classList.remove("hide");$("pin").value=""}};
-$("ssalir").onclick=()=>{S=null;P=null;$("sup").classList.add("hide");$("login").classList.remove("hide");$("pin").value=""};
+$("ssalir").onclick=()=>{S=null;P=null;ADMK=null;IQ=null;$("sup").classList.add("hide");$("login").classList.remove("hide");$("pin").value=""};
 $("q").oninput=draw;$("sq").oninput=drawSup;
 $("fcon").onchange=()=>{filtros();drawSup()};$("fzon").onchange=drawSup;
 $("chips").onclick=e=>{const c=e.target.closest(".chip");if(c){rng=+c.dataset.r;tab="s";draw()}};
