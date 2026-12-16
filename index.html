@@ -37,6 +37,13 @@ input{width:100%;padding:14px;border:1px solid var(--bd);border-radius:10px;back
 .hide{display:none}
 #sfil.hide{display:none!important}
 select{flex:1;min-width:0;padding:12px;border:1px solid var(--bd);border-radius:10px;background:var(--card);color:var(--tx);font:inherit;font-size:15px}
+.tdw{overflow-x:auto;border:1px solid var(--bd);border-radius:12px;background:var(--card);margin-top:10px}
+table.td{border-collapse:collapse;font-size:14px;min-width:100%;white-space:nowrap}
+.td th,.td td{padding:8px 10px;border-bottom:1px solid var(--bd);text-align:right}
+.td th{text-align:left;position:sticky;left:0;background:var(--card);font-weight:500;z-index:1}
+.td thead td{font-size:12px;color:var(--mu);font-weight:600}.td thead th{font-size:12px;color:var(--mu)}
+.td .zr th,.td .zr td{font-weight:700;background:var(--bg)}.td .tr th{padding-left:22px}
+.td .tt{font-weight:700}.td .tg th,.td .tg td{border-top:2px solid var(--tx)}
 .tec{cursor:pointer}.tec .nm{font-weight:600}.tec:hover{border-color:var(--pri)}
 .r30{font-size:12px;background:var(--rb);color:var(--r);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
 </style></head><body><div class="w">
@@ -51,7 +58,7 @@ select{flex:1;min-width:0;padding:12px;border:1px solid var(--bd);border-radius:
 <div id="sup" class="hide">
 <div class="top"><div class="logo sm"><img id="lg3" alt="Siulwiner"></div><div style="flex:1;min-width:0"><h1 id="snom"></h1><div class="mu" id="ssub"></div></div><button class="out" id="ssalir">Salir</button></div>
 <div id="sfil" class="hide" style="display:flex;gap:8px;margin-bottom:10px"><select id="fcon"></select><select id="fzon"></select></div>
-<div class="tabs" id="stabs"><button class="tab on" data-v="t">Por técnico</button><button class="tab" data-v="s">Seriado</button><button class="tab" data-v="u">No seriado</button><button class="tab hide" id="tabV" data-v="v">Vitácora</button></div>
+<div class="tabs" id="stabs"><button class="tab on" data-v="t">Por técnico</button><button class="tab" data-v="s">Seriado</button><button class="tab" data-v="u">No seriado</button><button class="tab hide" id="tabTD" data-v="d">TD</button><button class="tab hide" id="tabV" data-v="v">Vitácora</button></div>
 <div class="mu" id="shint">Toca un color para ver qué técnicos tienen material con esa antigüedad</div>
 <div class="chips" id="schips"></div>
 <input id="sq" placeholder="Buscar técnico, código o zona…" style="font-size:16px;margin:4px 0 0">
@@ -114,7 +121,7 @@ async function login(){
  }catch(e){$("err").textContent=D?(MODO==="t"?"Código o clave incorrectos.":"Contrata o clave incorrectas."):"No se pudieron cargar los datos. Revisa tu conexión e intenta de nuevo.";$("go").textContent="Ingresar";return}
  $("go").textContent="Ingresar";$("login").classList.add("hide");$("pin").value="";
  if(MODO==="t")abrirTec(false);
- else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;sVista="t";abiertos.clear();$("tabV").classList.toggle("hide",!S.v);$("sq").value="";$("fcon").innerHTML="";$("fzon").innerHTML="";filtros();$("sup").classList.remove("hide");drawSup()}
+ else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;sVista="t";abiertos.clear();$("tabV").classList.toggle("hide",!S.v);$("tabTD").classList.toggle("hide",!S.v);$("sq").value="";$("fcon").innerHTML="";$("fzon").innerHTML="";filtros();$("sup").classList.remove("hide");drawSup()}
 }
 function abrirTec(fromSup){
  desdeSup=fromSup;$("sup").classList.add("hide");$("app").classList.remove("hide");
@@ -158,9 +165,20 @@ function drawVit(){
  });
  $("slist").innerHTML=h;
 }
+function drawTD(){
+ const V=S.v,fz=$("fzon").value,Z=V.z.filter(z=>!fz||z.n===fz),C=["g","y","o","r","d"];
+ $("ssub").textContent="Tabla dinámica TD (IQ09) al "+V.hoy+" · equipos por almacén y rango de días";
+ const n=v=>v?v.toLocaleString("es-PE"):'<span class="mu">–</span>';
+ const fila=(lab,x,cls)=>'<tr class="'+cls+'"><th>'+esc(lab)+'</th>'+x.b.map(v=>'<td>'+n(v)+'</td>').join("")+'<td class="tt">'+n(x.t)+'</td><td style="color:var(--'+cpct(x.p)+')">'+pct(x.p)+'</td></tr>';
+ let h='<div class="tdw"><table class="td"><thead><tr><th>Zonal / almacén</th>'+V.r.map((r,i)=>'<td style="border-bottom:3px solid var(--'+C[i]+')">'+esc(r.replace(" DIAS"," días").replace("MAS ","+"))+'</td>').join("")+'<td class="tt">Total</td><td>% antig.</td></tr></thead><tbody>';
+ Z.forEach(z=>{h+=fila(z.n,z,"zr");z.tipos.forEach(t=>{h+=fila(t.n,t,"tr")})});
+ if(!fz){const T=V.tot;h+=fila("TOTAL GENERAL",T,"zr tg")}
+ h+='</tbody></table></div><div class="mu" style="margin:8px 2px">Desliza la tabla hacia los lados para ver todas las columnas. % antig. = más de 15 días ÷ total.</div>';
+ $("slist").innerHTML=h;
+}
 function drawSup(){
- const esV=sVista==="v";$("sq").classList.toggle("hide",esV);
- if(esV){document.querySelectorAll("#stabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.v==="v"));$("schips").classList.add("hide");$("shint").classList.add("hide");drawVit();return}
+ const esV=sVista==="v"||sVista==="d";$("sq").classList.toggle("hide",esV);
+ if(esV){document.querySelectorAll("#stabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.v===sVista));$("schips").classList.add("hide");$("shint").classList.add("hide");sVista==="d"?drawTD():drawVit();return}
  const fc=$("fcon").value,fz=$("fzon").value;
  const T=Object.entries(S.t).filter(([c,p])=>(!fc||cv(p.c)===fc)&&(!fz||cv(p.z)===fz)).map(([code,p])=>{const n=R.map(()=>0);p.s.forEach(x=>n[rk(x[2])]++);return{code,p,n,mx:p.s.reduce((a,x)=>Math.max(a,x[2]),0)}});
  const tot=R.map((r,i)=>T.reduce((a,t)=>a+t.n[i],0)),all=tot.reduce((a,b)=>a+b,0);
