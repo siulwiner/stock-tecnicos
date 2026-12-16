@@ -51,7 +51,7 @@ select{flex:1;min-width:0;padding:12px;border:1px solid var(--bd);border-radius:
 <div id="sup" class="hide">
 <div class="top"><div class="logo sm"><img id="lg3" alt="Siulwiner"></div><div style="flex:1;min-width:0"><h1 id="snom"></h1><div class="mu" id="ssub"></div></div><button class="out" id="ssalir">Salir</button></div>
 <div id="sfil" class="hide" style="display:flex;gap:8px;margin-bottom:10px"><select id="fcon"></select><select id="fzon"></select></div>
-<div class="tabs" id="stabs"><button class="tab on" data-v="t">Por técnico</button><button class="tab" data-v="s">Seriado</button><button class="tab" data-v="u">No seriado</button></div>
+<div class="tabs" id="stabs"><button class="tab on" data-v="t">Por técnico</button><button class="tab" data-v="s">Seriado</button><button class="tab" data-v="u">No seriado</button><button class="tab hide" id="tabV" data-v="v">Vitácora</button></div>
 <div class="mu" id="shint">Toca un color para ver qué técnicos tienen material con esa antigüedad</div>
 <div class="chips" id="schips"></div>
 <input id="sq" placeholder="Buscar técnico, código o zona…" style="font-size:16px;margin:4px 0 0">
@@ -114,7 +114,7 @@ async function login(){
  }catch(e){$("err").textContent=D?(MODO==="t"?"Código o clave incorrectos.":"Contrata o clave incorrectas."):"No se pudieron cargar los datos. Revisa tu conexión e intenta de nuevo.";$("go").textContent="Ingresar";return}
  $("go").textContent="Ingresar";$("login").classList.add("hide");$("pin").value="";
  if(MODO==="t")abrirTec(false);
- else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;sVista="t";abiertos.clear();$("sq").value="";$("fcon").innerHTML="";$("fzon").innerHTML="";filtros();$("sup").classList.remove("hide");drawSup()}
+ else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;sVista="t";abiertos.clear();$("tabV").classList.toggle("hide",!S.v);$("sq").value="";$("fcon").innerHTML="";$("fzon").innerHTML="";filtros();$("sup").classList.remove("hide");drawSup()}
 }
 function abrirTec(fromSup){
  desdeSup=fromSup;$("sup").classList.add("hide");$("app").classList.remove("hide");
@@ -136,7 +136,31 @@ const cv=v=>norm(String(v||""))||"(SIN DATO)";
 let sVista="t";const abiertos=new Set();
 const fmt=v=>{const n=Number(v);return isNaN(n)?String(v):n.toLocaleString("es-PE",{maximumFractionDigits:3})};
 const col=i=>["g","y","o","r","d"][i];
+const pct=v=>(100*v).toFixed(1)+"%";
+const cpct=v=>v<.2?"g":v<.4?"y":v<.6?"o":"r";
+function avance(p,pa){
+ if(pa==null)return'<span class="mu">sin dato anterior</span>';
+ const d=100*(p-pa);if(Math.abs(d)<.05)return'<span class="mu">= sin cambio</span>';
+ return d<0?'<span style="color:var(--g);font-weight:700">▼ '+Math.abs(d).toFixed(1)+' pts</span>':'<span style="color:var(--r);font-weight:700">▲ '+d.toFixed(1)+' pts</span>';
+}
+function barra(b,t){return'<div class="bar" style="display:flex;height:8px">'+b.map((v,i)=>v?'<i style="width:'+(100*v/t)+'%;background:var(--'+["g","y","o","r","d"][i]+')"></i>':'').join("")+'</div>'}
+function drawVit(){
+ const V=S.v,fz=$("fzon").value,Z=V.z.filter(z=>!fz||z.n===fz);
+ $("ssub").textContent="Antigüedad de series (IQ09) al "+V.hoy+" · comparado con "+V.ant;
+ let h='<div class="mu" style="display:flex;flex-wrap:wrap;gap:4px 12px;margin:10px 2px">'+V.r.map((r,i)=>'<span><b style="color:var(--'+["g","y","o","r","d"][i]+')">●</b> '+esc(r)+'</span>').join("")+'</div>';
+ h+='<div class="mu" style="margin:0 2px 8px">% antigüedad = series con más de 15 días ÷ total. Bajar es avanzar.</div>';
+ const card=(n,x,k,sub)=>'<div class="it'+(k?' mat':'')+'"'+(k?' data-m="'+k+'" style="cursor:pointer;':' style="')+'border-left-color:var(--'+cpct(x.p)+')"><div style="flex:1;min-width:0"><div class="nm">'+(k?(abiertos.has(k)?"▾ ":"▸ "):"")+esc(n)+'</div><div class="mu">'+x.t.toLocaleString("es-PE")+' series'+(sub?' · '+sub:'')+'</div>'+barra(x.b,x.t)+'</div><div style="text-align:right;min-width:92px"><div class="q" style="color:var(--'+cpct(x.p)+')">'+pct(x.p)+'</div><div style="font-size:12px">'+avance(x.p,x.pa)+'</div>'+(x.pa!=null?'<div class="mu" style="font-size:11px">antes '+pct(x.pa)+'</div>':'')+'</div></div>';
+ if(!fz)h+=card("TOTAL GENERAL",V.tot,null,"");
+ if(!Z.length)h+='<div class="empty">Sin datos para ese zonal.</div>';
+ Z.forEach(z=>{
+  h+=card(z.n,z,"v|"+z.n,z.tipos.length+" tipos de almacén");
+  if(abiertos.has("v|"+z.n))z.tipos.forEach(t=>{h+='<div style="margin-left:14px">'+card(t.n,t,null,"")+'</div>'});
+ });
+ $("slist").innerHTML=h;
+}
 function drawSup(){
+ const esV=sVista==="v";$("sq").classList.toggle("hide",esV);
+ if(esV){document.querySelectorAll("#stabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.v==="v"));$("schips").classList.add("hide");$("shint").classList.add("hide");drawVit();return}
  const fc=$("fcon").value,fz=$("fzon").value;
  const T=Object.entries(S.t).filter(([c,p])=>(!fc||cv(p.c)===fc)&&(!fz||cv(p.z)===fz)).map(([code,p])=>{const n=R.map(()=>0);p.s.forEach(x=>n[rk(x[2])]++);return{code,p,n,mx:p.s.reduce((a,x)=>Math.max(a,x[2]),0)}});
  const tot=R.map((r,i)=>T.reduce((a,t)=>a+t.n[i],0)),all=tot.reduce((a,b)=>a+b,0);
