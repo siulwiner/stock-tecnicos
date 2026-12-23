@@ -61,6 +61,7 @@ table.td{border-collapse:collapse;font-size:14px;min-width:100%;white-space:nowr
 <div class="tabs" id="stabs"><button class="tab on" data-v="t">Por técnico</button><button class="tab" data-v="s">Seriado</button><button class="tab" data-v="u">No seriado</button><button class="tab hide" id="tabTD" data-v="d">TD</button><button class="tab hide" id="tabV" data-v="v">Vitácora</button></div>
 <div class="mu" id="shint">Toca un color para ver qué técnicos tienen material con esa antigüedad</div>
 <div class="chips" id="schips"></div>
+<button class="btn hide" id="btnExpS" style="margin:2px 0 8px">⬇ Exportar Excel de series</button>
 <input id="sq" placeholder="Buscar técnico, código o zona…" style="font-size:16px;margin:4px 0 0">
 <div id="slist"></div>
 </div>
@@ -219,6 +220,52 @@ async function exportar(){
  }catch(e){btn.textContent="No se pudo exportar: "+e.message}
  btn.disabled=false;
 }
+async function exportarSeries(){ // series por contrata / zonal / técnico con rangos de antigüedad (respeta filtros)
+ const btn=$("btnExpS"),fc=$("fcon").value,fz=$("fzon").value,txt0=btn.textContent;btn.disabled=true;btn.textContent="Preparando Excel…";
+ try{
+  if(!window.ExcelJS)await cargarJS("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
+  const AZUL="FF1F3A5F",GRIS="FFF1F3F5",LINEA={style:"thin",color:{argb:"FFD9DEE3"}},RL=R.map(r=>r[0]);
+  const T=Object.entries(S.t).filter(([c,p])=>(!fc||cv(p.c)===fc)&&(!fz||cv(p.z)===fz))
+   .map(([code,p])=>({code,p,con:cv(p.c),zon:cv(p.z)})).sort((a,b)=>a.con.localeCompare(b.con)||a.zon.localeCompare(b.zon)||String(a.p.n).localeCompare(String(b.p.n)));
+  const filtro=[fc||"Todas las contratas",fz||"Todos los zonales"].join(" · ")+(sRng>=0?" · solo "+RL[sRng]:"");
+  const wb=new ExcelJS.Workbook();wb.creator="Robot Stock";
+  const cabecera=(ws,fila)=>{const r=ws.getRow(fila);r.eachCell(c=>{c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZUL}};c.alignment={horizontal:"center",vertical:"middle",wrapText:true}});r.height=30};
+  const titulo=(ws,t)=>{ws.getCell("A1").value=t;ws.getCell("A1").font={bold:true,size:14,color:{argb:AZUL}};
+   ws.getCell("A2").value="Datos al "+D._t+" · "+filtro;ws.getCell("A2").font={italic:true,color:{argb:"FF5D6B78"}}};
+  // ---- RESUMEN: contrata > técnico x rango ----
+  const rs=wb.addWorksheet("RESUMEN",{views:[{state:"frozen",ySplit:4}]});titulo(rs,"SERIES POR CONTRATA Y TÉCNICO · ANTIGÜEDAD");
+  rs.getRow(4).values=["Contrata / técnico","Código","Zonal",...RL,"Total","% más de 15 días"];cabecera(rs,4);
+  let fila=5;const tot=RL.map(()=>0);
+  const esc1=(vals,b,nivel)=>{const t=b.reduce((a,v)=>a+v,0),row=rs.getRow(fila++);
+   row.values=[...vals,...b.map(v=>v||null),t,t?(b[2]+b[3]+b[4])/t:0];
+   row.getCell(RL.length+5).numFmt="0.0%";for(let c=4;c<=RL.length+4;c++)row.getCell(c).numFmt="#,##0";
+   row.eachCell({includeEmpty:true},c=>{c.border={bottom:LINEA}});row.getCell(1).alignment={indent:nivel?2:0};
+   if(!nivel)row.eachCell({includeEmpty:true},c=>{c.font={bold:true};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:GRIS}}});
+   if(b[4])row.getCell(RL.length+3).font={bold:!nivel,color:{argb:"FFB3261E"}}};
+  const grupos={};T.forEach(t=>(grupos[t.con]=grupos[t.con]||[]).push(t));
+  Object.keys(grupos).sort().forEach(con=>{
+   const L=grupos[con].map(t=>{const b=RL.map(()=>0);t.p.s.forEach(x=>{const i=rk(x[2]);if(sRng<0||i===sRng)b[i]++});return{t,b}}).filter(e=>e.b.some(v=>v));
+   if(!L.length)return;const bc=RL.map((r,i)=>L.reduce((a,e)=>a+e.b[i],0));bc.forEach((v,i)=>tot[i]+=v);
+   esc1([con,"",""],bc,0);L.forEach(e=>esc1([e.t.p.n,e.t.code,e.t.zon],e.b,1))});
+  esc1(["TOTAL GENERAL","",""],tot,0);rs.getRow(fila-1).eachCell(c=>{c.border={top:{style:"medium",color:{argb:AZUL}}}});
+  rs.columns.forEach((c,i)=>c.width=i===0?40:i<3?12:12);
+  // ---- SERIES: detalle serie por serie ----
+  const se=wb.addWorksheet("SERIES",{views:[{state:"frozen",ySplit:1}]});
+  const cs=["Contrata","Zonal","Código técnico","Técnico","Material","Número de serie","Días","Rango de antigüedad","Chatarra"];se.addRow(cs);cabecera(se,1);
+  let n=0;T.forEach(t=>t.p.s.slice().sort((a,b)=>b[2]-a[2]).forEach(x=>{const i=rk(x[2]);if(sRng>=0&&i!==sRng)return;
+   const r=se.addRow([t.con,t.zon,t.code,t.p.n,x[0],x[1],x[2]>=999?null:x[2],RL[i],x[3]?"SÍ":""]);n++;
+   r.getCell(6).numFmt="@";if(i===4)r.getCell(8).font={color:{argb:"FFB3261E"}}}));
+  se.autoFilter={from:{row:1,column:1},to:{row:1,column:cs.length}};
+  [34,12,13,34,40,22,8,16,9].forEach((w,i)=>se.getColumn(i+1).width=w);
+  // ---- descargar ----
+  const buf=await wb.xlsx.writeBuffer(),a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  a.download="SERIES_ANTIGUEDAD_"+(fc||"TODAS").replace(/[^\w]+/g,"_")+(fz?"_"+fz.replace(/[^\w]+/g,"_"):"")+"_"+D._t.split(" ")[0].replace(/\//g,"-")+".xlsx";
+  document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000);
+  btn.textContent=txt0;
+ }catch(e){btn.textContent="No se pudo exportar: "+e.message}
+ btn.disabled=false;
+}
 function drawTD(){
  const V=S.v,fz=$("fzon").value,Z=V.z.filter(z=>!fz||z.n===fz),C=["g","y","o","r","d"];
  $("ssub").textContent="Tabla dinámica TD (IQ09) al "+V.hoy+" · equipos por almacén y rango de días";
@@ -233,11 +280,13 @@ function drawTD(){
 }
 function drawSup(){
  const esV=sVista==="v"||sVista==="d";$("sq").classList.toggle("hide",esV);
+ $("btnExpS").classList.toggle("hide",esV||sVista==="u");
  if(esV){document.querySelectorAll("#stabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.v===sVista));$("schips").classList.add("hide");$("shint").classList.add("hide");sVista==="d"?drawTD():drawVit();return}
  const fc=$("fcon").value,fz=$("fzon").value;
  const T=Object.entries(S.t).filter(([c,p])=>(!fc||cv(p.c)===fc)&&(!fz||cv(p.z)===fz)).map(([code,p])=>{const n=R.map(()=>0);p.s.forEach(x=>n[rk(x[2])]++);return{code,p,n,mx:p.s.reduce((a,x)=>Math.max(a,x[2]),0)}});
  const tot=R.map((r,i)=>T.reduce((a,t)=>a+t.n[i],0)),all=tot.reduce((a,b)=>a+b,0);
  $("ssub").textContent=T.length+" técnicos · Datos al "+D._t;
+ $("btnExpS").textContent="⬇ Exportar Excel de series ("+[fc||"todas las contratas",fz].filter(Boolean).join(" · ")+(sRng>=0?" · "+R[sRng][0]:"")+")";
  document.querySelectorAll("#stabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.v===sVista));
  $("schips").classList.toggle("hide",sVista==="u");$("shint").classList.toggle("hide",sVista==="u");
  $("shint").textContent=sVista==="t"?"Toca un color para ver qué técnicos tienen material con esa antigüedad":"Toca un color para filtrar las series por antigüedad";
@@ -308,6 +357,7 @@ function draw(){
  }
  L.innerHTML=h;
 }
+$("btnExpS").onclick=exportarSeries;
 $("go").onclick=login;$("pin").onkeydown=e=>{if(e.key==="Enter")login()};
 $("salir").onclick=()=>{P=null;$("app").classList.add("hide");$("q").value="";
  if(desdeSup){$("sup").classList.remove("hide");drawSup();window.scrollTo(0,0)}else{$("login").classList.remove("hide");$("pin").value=""}};
