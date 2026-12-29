@@ -44,6 +44,8 @@ table.td{border-collapse:collapse;font-size:14px;min-width:100%;white-space:nowr
 .td thead td{font-size:12px;color:var(--mu);font-weight:600}.td thead th{font-size:12px;color:var(--mu)}
 .td .zr th,.td .zr td{font-weight:700;background:var(--bg)}.td .tr th{padding-left:22px}
 .td .tt{font-weight:700}.td .tg th,.td .tg td{border-top:2px solid var(--tx)}
+#stabs{flex-wrap:wrap}#stabs .tab{flex:1 1 auto}
+.td.al th,.td.al thead td{white-space:normal}.td.al th{min-width:118px}.td.al thead td{min-width:58px;vertical-align:bottom}.td.al th,.td.al td{padding:8px 7px}.chips.al4{grid-template-columns:repeat(4,1fr)}.chips.al4 .chip{padding:9px 3px}.td.al .mat{cursor:pointer}.td.al .neg{color:var(--r);font-weight:700}.td.al .sub th,.td.al .sub td{background:var(--bg);font-size:13px;color:var(--mu)}.td.al .sub th{padding-left:26px}
 .tec{cursor:pointer}.tec .nm{font-weight:600}.tec:hover{border-color:var(--pri)}
 .r30{font-size:12px;background:var(--rb);color:var(--r);border-radius:6px;padding:1px 6px;margin-left:6px;white-space:nowrap}
 </style></head><body><div class="w">
@@ -58,12 +60,13 @@ table.td{border-collapse:collapse;font-size:14px;min-width:100%;white-space:nowr
 <div id="sup" class="hide">
 <div class="top"><div class="logo sm"><img id="lg3" alt="Siulwiner"></div><div style="flex:1;min-width:0"><h1 id="snom"></h1><div class="mu" id="ssub"></div></div><button class="out" id="ssalir">Salir</button></div>
 <div id="sfil" class="hide" style="display:flex;gap:8px;margin-bottom:10px"><select id="fcon"></select><select id="fzon"></select></div>
-<div class="tabs" id="stabs"><button class="tab on" data-v="t">Por técnico</button><button class="tab" data-v="s">Seriado</button><button class="tab" data-v="u">No seriado</button><button class="tab" data-v="b">Bajas</button><button class="tab hide" id="tabTD" data-v="d">TD</button><button class="tab hide" id="tabV" data-v="v">Vitácora</button></div>
+<div class="tabs" id="stabs"><button class="tab on" data-v="t">Por técnico</button><button class="tab" data-v="s">Seriado</button><button class="tab" data-v="u">No seriado</button><button class="tab" data-v="b">Bajas</button><button class="tab hide" id="tabA" data-v="a">Almacén</button><button class="tab hide" id="tabTD" data-v="d">TD</button><button class="tab hide" id="tabV" data-v="v">Vitácora</button></div>
 <div class="mu" id="shint">Toca un color para ver qué técnicos tienen material con esa antigüedad</div>
 <div class="chips" id="schips"></div>
 <button class="btn hide" id="btnExpS" style="margin:2px 0 8px">⬇ Exportar Excel de series</button>
 <select id="fmes" class="hide" style="width:100%;margin:2px 0 8px"></select>
 <button class="btn hide" id="btnExpB" style="margin:2px 0 8px">⬇ Exportar Excel de equipos por devolver</button>
+<button class="btn hide" id="btnExpA" style="margin:2px 0 8px">⬇ Exportar Excel de stock por almacén</button>
 <input id="sq" placeholder="Buscar técnico, código o zona…" style="font-size:16px;margin:4px 0 0">
 <div id="slist"></div>
 </div>
@@ -129,7 +132,7 @@ async function login(){
  }catch(e){$("err").textContent=D?(MODO==="t"?"Código o clave incorrectos.":"Contrata o clave incorrectas."):"No se pudieron cargar los datos. Revisa tu conexión e intenta de nuevo.";$("go").textContent="Ingresar";return}
  $("go").textContent="Ingresar";$("login").classList.add("hide");$("pin").value="";
  if(MODO==="t")abrirTec(false);
- else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;sVista="t";abiertos.clear();$("tabV").classList.toggle("hide",!S.v);$("tabTD").classList.toggle("hide",!S.v);$("sq").value="";$("fcon").innerHTML="";$("fzon").innerHTML="";filtros();$("sup").classList.remove("hide");drawSup()}
+ else{$("lg3").src=document.querySelector("#login img").src;$("snom").textContent=S.n;sRng=-1;sVista="t";abiertos.clear();$("tabA").classList.toggle("hide",!S.a);$("tabV").classList.toggle("hide",!S.v);$("tabTD").classList.toggle("hide",!S.v);$("sq").value="";$("fcon").innerHTML="";$("fzon").innerHTML="";filtros();$("sup").classList.remove("hide");drawSup()}
 }
 function abrirTec(fromSup){
  desdeSup=fromSup;$("sup").classList.add("hide");$("app").classList.remove("hide");
@@ -139,10 +142,10 @@ function abrirTec(fromSup){
 }
 const uq=a=>[...new Set(a.map(v=>norm(String(v||""))||"(SIN DATO)"))].sort((x,y)=>x.localeCompare(y));
 function filtros(){ // solo se muestran si hay más de una contrata o zonal (administrador)
- const P0=Object.values(S.t),cons=uq(P0.map(p=>p.c)),fc=$("fcon").value;
+ const P0=sVista==="a"?S.a.l.map(a=>({c:a.n,z:a.z})):Object.values(S.t),cons=uq(P0.map(p=>p.c));let fc=$("fcon").value;if(fc&&!cons.includes(fc))fc="";
  const zons=uq(P0.filter(p=>!fc||(norm(String(p.c||""))||"(SIN DATO)")===fc).map(p=>p.z));
  let fz=$("fzon").value;if(fz&&!zons.includes(fz))fz="";
- $("fcon").innerHTML='<option value="">Todas las contratas ('+cons.length+')</option>'+cons.map(v=>'<option'+(v===fc?' selected':'')+'>'+esc(v)+'</option>').join("");
+ $("fcon").innerHTML='<option value="">'+(sVista==="a"?"Todos los almacenes":"Todas las contratas")+' ('+cons.length+')</option>'+cons.map(v=>'<option'+(v===fc?' selected':'')+'>'+esc(v)+'</option>').join("");
  $("fzon").innerHTML='<option value="">Todos los zonales ('+zons.length+')</option>'+zons.map(v=>'<option'+(v===fz?' selected':'')+'>'+esc(v)+'</option>').join("");
  $("sfil").classList.toggle("hide",cons.length<2&&uq(P0.map(p=>p.z)).length<2);
  $("fcon").style.display=cons.length<2?"none":"";$("fzon").style.display=uq(P0.map(p=>p.z)).length<2?"none":"";
@@ -359,6 +362,60 @@ async function exportarBajas(){
  }catch(e){btn.textContent="No se pudo exportar: "+e.message}
  btn.disabled=false;
 }
+const AF=[["Con stock",f=>f[1]+f[2]!==0],["Solo en técnicos",f=>f[1]===0&&f[2]>0],["Bodega negativa",f=>f[1]<0]];
+function almSel(){ // almacenes y materiales según filtros, color y búsqueda
+ const fc=$("fcon").value,fz=$("fzon").value,q=sinT($("sq").value.trim().toLowerCase()),has=v=>sinT(String(v||"").toLowerCase()).includes(q);
+ const L=S.a.l.filter(a=>(!fc||cv(a.n)===fc)&&(!fz||cv(a.z)===fz));
+ return{fc,fz,q,L,V:L.map(a=>({a,r:a.r.filter(f=>(sRng<0||AF[sRng][1](f))&&(!q||has(a.n)||has(f[0])||has(S.a.m[f[0]][0])))})).filter(e=>e.r.length)};
+}
+const umA=k=>S.a.m[k][1]==="M"?"m":"und";
+function tablaAlm(e){
+ const n=v=>'<td'+(v<0?' class="neg"':'')+'>'+(v?fmt(v):'<span class="mu">0</span>')+'</td>';
+ return '<div class="tdw" style="margin:0 0 10px"><table class="td al"><thead><tr><th>Material</th><td>Stock Bodega</td><td>Stock Técnicos</td><td class="tt">Stock Total</td></tr></thead><tbody>'+e.r.map(f=>{
+  const k="am|"+e.a.k+"|"+f[0],ab=abiertos.has(k)&&f[3].length,t=corr(f[1]+f[2]);
+  return '<tr'+(f[3].length?' class="mat" data-m="'+esc(k)+'"':'')+'><th>'+(f[3].length?(ab?"▾ ":"▸ "):"")+esc(S.a.m[f[0]][0])+'<div class="mu">'+esc(f[0])+' · '+umA(f[0])+'</div></th>'+n(f[1])+n(f[2])+'<td class="tt'+(t<0?' neg':'')+'">'+fmt(t)+'</td></tr>'+
+   (ab?f[3].map(([c,v])=>'<tr class="sub"><th>'+esc((S.t[c]||{}).n||c)+' <span class="mu">'+esc(c)+'</span></th><td></td><td>'+fmt(v)+'</td><td></td></tr>').join(""):"")}).join("")+'</tbody></table></div>';
+}
+const corr=v=>Math.round(v*1000)/1000;
+function drawAlm(){
+ const{fc,fz,q,L,V}=almSel(),todas=L.flatMap(a=>a.r),cnt=AF.map(x=>todas.filter(x[1]).length);
+ document.querySelectorAll("#stabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.v==="a"));
+ $("ssub").textContent="Bodega (GENOXX) al "+S.a.g+" · Técnicos (ZMM_0530) al "+D._t;
+ $("shint").classList.remove("hide");$("shint").textContent="Stock Total = Stock Bodega + Stock Técnicos. Toca un material para ver qué técnicos lo tienen.";
+ $("sq").placeholder=S.a.l.length>1?"Buscar material, código SAP o almacén…":"Buscar material o código SAP…";
+ $("btnExpA").textContent="⬇ Exportar Excel de stock por almacén ("+[fc||(S.a.l.length>1?"todos los almacenes":L.length?L[0].n:""),fz].filter(Boolean).join(" · ")+(sRng>=0?" · "+AF[sRng][0].toLowerCase():"")+")";
+ $("schips").classList.remove("hide");
+ $("schips").innerHTML='<div class="chip call'+(sRng<0?' on':'')+'" data-r="-1"><b>'+todas.length+'</b><span>Materiales</span></div>'+AF.map((x,i)=>'<div class="chip c'+[0,1,3][i]+(sRng===i?' on':'')+'" data-r="'+i+'"><b>'+cnt[i]+'</b><span>'+x[0]+'</span></div>').join("");
+ let h="";
+ if(!V.length)h='<div class="empty">'+(L.length?"No hay material con ese filtro.":"No hay stock de almacén para esta contrata.")+'</div>';
+ V.forEach(e=>{const uno=L.length===1,k="a|"+e.a.k,ab=uno||!!q||abiertos.has(k);
+  h+='<div class="it'+(uno?'':' mat')+'"'+(uno?'':' data-m="'+esc(k)+'"')+' style="border-left-color:var(--pri);margin-top:8px'+(uno?'':';cursor:pointer')+'"><div style="flex:1;min-width:0"><div class="nm" style="font-weight:600">'+(uno?"":ab?"▾ ":"▸ ")+esc(e.a.n)+(e.a.g?"":'<span class="tag">SIN ALMACÉN EN GENOXX</span>')+'</div><div class="mu">'+[e.a.z,e.r.length+(e.r.length===1?" material":" materiales")].filter(Boolean).map(esc).join(" · ")+'</div></div></div>';
+  if(ab)h+=tablaAlm(e)});
+ $("slist").innerHTML=h;
+}
+async function exportarAlm(){
+ const btn=$("btnExpA"),txt0=btn.textContent,{fc,fz,V}=almSel();btn.disabled=true;btn.textContent="Preparando Excel…";
+ try{
+  if(!window.ExcelJS)await cargarJS("https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js");
+  const AZUL="FF1F3A5F",LINEA={style:"thin",color:{argb:"FFD9DEE3"}},wb=new ExcelJS.Workbook();wb.creator="Robot Stock";
+  const hoja=(nom,cab,an)=>{const ws=wb.addWorksheet(nom,{views:[{state:"frozen",ySplit:4}]});
+   ws.getCell("A1").value=nom;ws.getCell("A1").font={bold:true,size:14,color:{argb:AZUL}};
+   ws.getCell("A2").value=$("ssub").textContent;ws.getCell("A2").font={italic:true,color:{argb:"FF5D6B78"}};
+   ws.getRow(4).values=cab;ws.getRow(4).height=30;ws.getRow(4).eachCell(c=>{c.font={bold:true,color:{argb:"FFFFFFFF"}};c.fill={type:"pattern",pattern:"solid",fgColor:{argb:AZUL}};c.alignment={horizontal:"center",vertical:"middle",wrapText:true}});
+   ws.autoFilter={from:{row:4,column:1},to:{row:4,column:cab.length}};an.forEach((x,i)=>ws.getColumn(i+1).width=x);return ws};
+  const NF="#,##0.###;[Red]-#,##0.###;0",fin=(row,cs)=>{row.eachCell({includeEmpty:true},c=>{c.border={bottom:LINEA}});cs.forEach(i=>row.getCell(i).numFmt=NF)};
+  const a1=hoja("STOCK POR ALMACÉN",["Contrata / almacén","Zonal","Código SAP","Material","Unidad","Stock Bodega","Stock Técnicos","Stock Total"],[46,13,15,46,9,12,12,12]);
+  const a2=hoja("DETALLE TÉCNICOS",["Contrata","Zonal","Código SAP","Material","Unidad","Código técnico","Técnico","Stock"],[46,13,15,46,9,12,38,11]);
+  let i=5;V.forEach(({a,r})=>r.forEach(f=>{const m=S.a.m[f[0]],u=m[1]==="M"?"M":"UND";
+   const x=a1.getRow(i);x.values=[a.n,a.z,f[0],m[0],u,f[1],f[2],{formula:"F"+i+"+G"+i,result:corr(f[1]+f[2])}];fin(x,[6,7,8]);x.getCell(8).font={bold:true};i++;
+   f[3].forEach(([c,v])=>fin(a2.addRow([a.n,a.z,f[0],m[0],u,c,(S.t[c]||{}).n||c,v]),[8]))}));
+  const buf=await wb.xlsx.writeBuffer(),l=document.createElement("a");
+  l.href=URL.createObjectURL(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  l.download="STOCK_ALMACEN_"+(fc||(S.a.l.length>1?"TODOS":V.length?V[0].a.n:"")).replace(/[^\w]+/g,"_")+(fz?"_"+fz.replace(/[^\w]+/g,"_"):"")+"_"+S.a.g.split(" ")[0].replace(/\//g,"-")+".xlsx";
+  document.body.appendChild(l);l.click();l.remove();setTimeout(()=>URL.revokeObjectURL(l.href),5000);btn.textContent=txt0;
+ }catch(e){btn.textContent="No se pudo exportar: "+e.message}
+ btn.disabled=false;
+}
 function drawTD(){
  const V=S.v,fz=$("fzon").value,Z=V.z.filter(z=>!fz||z.n===fz),C=["g","y","o","r","d"];
  $("ssub").textContent="Tabla dinámica TD (IQ09) al "+V.hoy+" · equipos por almacén y rango de días";
@@ -373,7 +430,9 @@ function drawTD(){
 }
 function drawSup(){
  const esV=sVista==="v"||sVista==="d";$("sq").classList.toggle("hide",esV);
- $("btnExpS").classList.toggle("hide",esV||sVista==="u"||sVista==="b");$("btnExpB").classList.toggle("hide",sVista!=="b");$("fmes").classList.toggle("hide",sVista!=="b");
+ $("btnExpS").classList.toggle("hide",esV||sVista==="u"||sVista==="b");$("btnExpB").classList.toggle("hide",sVista!=="b");$("fmes").classList.toggle("hide",sVista!=="b");$("btnExpA").classList.toggle("hide",sVista!=="a");
+ $("schips").classList.toggle("al4",sVista==="a");
+ if(sVista==="a"){$("btnExpS").classList.add("hide");drawAlm();return}
  if(esV){document.querySelectorAll("#stabs .tab").forEach(t=>t.classList.toggle("on",t.dataset.v===sVista));$("schips").classList.add("hide");$("shint").classList.add("hide");sVista==="d"?drawTD():drawVit();return}
  const fc=$("fcon").value,fz=$("fzon").value;
  const T=Object.entries(S.t).filter(([c,p])=>(!fc||cv(p.c)===fc)&&(!fz||cv(p.z)===fz)).map(([code,p])=>{const n=R.map(()=>0);p.s.forEach(x=>n[rk(x[2])]++);return{code,p,n,mx:p.s.reduce((a,x)=>Math.max(a,x[2]),0)}});
@@ -463,7 +522,7 @@ function draw(){
  }
  L.innerHTML=h;
 }
-$("btnExpS").onclick=exportarSeries;$("fmes").onchange=drawSup;$("btnExpB").onclick=exportarBajas;
+$("btnExpS").onclick=exportarSeries;$("fmes").onchange=drawSup;$("btnExpB").onclick=exportarBajas;$("btnExpA").onclick=exportarAlm;
 $("go").onclick=login;$("pin").onkeydown=e=>{if(e.key==="Enter")login()};
 $("salir").onclick=()=>{P=null;$("app").classList.add("hide");$("q").value="";
  if(desdeSup){$("sup").classList.remove("hide");drawSup();window.scrollTo(0,0)}else{$("login").classList.remove("hide");$("pin").value=""}};
@@ -473,7 +532,7 @@ $("fcon").onchange=()=>{filtros();drawSup()};$("fzon").onchange=drawSup;
 $("chips").onclick=e=>{const c=e.target.closest(".chip");if(c){rng=+c.dataset.r;if(tab!=="b")tab="s";draw()}};
 $("schips").onclick=e=>{const c=e.target.closest(".chip");if(c){sRng=+c.dataset.r;drawSup()}};
 $("slist").onclick=e=>{const rc=e.target.closest(".rcon");if(rc&&$("fcon").style.display!=="none"&&[...$("fcon").options].some(o=>o.value===rc.dataset.c)){$("fcon").value=rc.dataset.c;filtros();drawSup();window.scrollTo(0,0);return}const m=e.target.closest(".mat");if(m){const k=m.dataset.m;abiertos.has(k)?abiertos.delete(k):abiertos.add(k);drawSup();return}const t=e.target.closest(".tec");if(t){P=S.t[t.dataset.c];abrirTec(true)}};
-$("stabs").onclick=e=>{const t=e.target.closest(".tab");if(t){sVista=t.dataset.v;sRng=-1;$("sq").value="";drawSup()}};
+$("stabs").onclick=e=>{const t=e.target.closest(".tab");if(t){sVista=t.dataset.v;sRng=-1;$("sq").value="";filtros();drawSup()}};
 $("tabs").onclick=e=>{const t=e.target.closest(".tab");if(t){tab=t.dataset.t;rng=-1;draw()}};
 $("modo").onclick=e=>{const t=e.target.closest(".tab");if(t)setModo(t.dataset.m)};
 </script></body></html>
